@@ -1,6 +1,7 @@
 import { createServer } from "http";
 import app from "./app";
 import { initSocket } from "./lib/socket.js";
+import { connectMongo } from "./lib/mongo.js";
 import { logger } from "./lib/logger";
 
 const rawPort = process.env["PORT"];
@@ -16,6 +17,7 @@ if (Number.isNaN(port) || port <= 0) {
 
 const httpServer = createServer(app);
 initSocket(httpServer);
+connectMongo().catch(() => {});
 
 httpServer.listen(port, (err?: Error) => {
   if (err) {
