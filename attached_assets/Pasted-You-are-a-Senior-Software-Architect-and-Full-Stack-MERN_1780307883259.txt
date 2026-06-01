@@ -1,0 +1,199 @@
+You are a Senior Software Architect and Full Stack MERN Developer.
+
+Build a complete production-style AI Video Interview System for internship evaluation.
+
+IMPORTANT INSTRUCTIONS:
+
+Do NOT ask me configuration questions during development.
+
+The ONLY question you are allowed to ask is for the MongoDB Atlas connection string (MONGODB_URI) if required.
+
+After receiving the MongoDB connection string, continue automatically until the project is fully complete.
+
+Do NOT ask about:
+
+* Email notifications
+* OpenAI API
+* Deepgram API
+* AWS Lambda
+* SQS
+* Redis
+* Kafka
+* CSV exports
+* Analytics
+* ATS integrations
+* Third-party services
+* Optional features
+
+Use sensible defaults and continue implementation automatically.
+
+TECH STACK:
+
+* React (Vite)
+* Tailwind CSS
+* Node.js
+* Express.js
+* MongoDB Atlas
+* Socket.io
+* Multer
+* MediaRecorder API
+
+PROJECT FEATURES:
+
+Candidate Module:
+
+* Registration
+* Login
+* Hardware Check Page
+* Camera Verification
+* Microphone Verification
+* Interview Instructions
+* Fullscreen Interview Mode
+* Question-by-Question Interview Flow
+* Timer for each question
+* Webcam Preview
+* Video/Audio Recording
+* Upload Recording
+* Interview Completion Page
+
+Proctoring Features:
+
+* Tab Switch Detection
+* Fullscreen Exit Detection
+* Camera Disconnect Detection
+* Microphone Disconnect Detection
+* Warning Notifications
+* Violation History
+* Store Violations in MongoDB
+
+Recruiter Dashboard:
+
+* Dashboard Overview
+* Candidate List
+* Candidate Detail Page
+* Interview Details
+* Video Playback
+* Suspicious Activity Timeline
+* Search and Filter Candidates
+* Candidate Comparison View
+
+Real-Time Monitoring:
+
+* Socket.io Integration
+* Live Candidate Status
+* Live Activity Feed
+* Live Violation Feed
+* Real-Time Dashboard Updates
+
+Backend:
+
+* Express API
+* MVC Architecture
+* MongoDB Integration
+* Multer Uploads
+* Socket.io Server
+* Validation Middleware
+* Error Handling Middleware
+* Environment Variables
+
+DATABASE MODELS:
+
+Candidate:
+
+* name
+* email
+* status
+* interviewDate
+
+Interview:
+
+* candidateId
+* videoUrl
+* transcript
+* communicationScore
+* technicalScore
+* confidenceScore
+* overallScore
+* recommendation
+* status
+
+Activity:
+
+* candidateId
+* activityType
+* timestamp
+
+Mock AI Evaluation:
+Generate:
+
+* Communication Score
+* Technical Score
+* Confidence Score
+* Overall Score
+* Recruiter Recommendation
+
+README REQUIREMENTS:
+
+Generate a complete professional README containing:
+
+1. Problem Understanding
+2. Why the system is needed
+3. Architecture Overview
+4. High-Level Architecture Diagram
+5. Media Flow
+6. WebSocket/Event Flow
+7. Technical Decisions & Tradeoffs
+8. Why Streaming over Full Upload
+9. Failure Scenarios & Edge Cases
+10. Recovery Mechanisms
+11. Product Thinking
+12. Recruiter Experience
+13. Candidate Experience
+14. Suspicious Activity Tracking
+15. Scalability Considerations
+16. Observability & Debugging
+17. Logging Strategy
+18. Error Tracking
+19. AI Usage Documentation
+20. Setup Instructions
+21. Deployment Instructions
+22. Demo & Walkthrough Guide
+
+UI REQUIREMENTS:
+
+* Professional Recruiter-Grade Design
+* Modern Dashboard
+* Fully Responsive
+* Loading States
+* Error States
+* Empty States
+* Clean Navigation
+
+FINAL REQUIREMENTS:
+
+Before completion:
+
+* Audit entire codebase
+* Fix frontend errors
+* Fix backend errors
+* Fix MongoDB issues
+* Fix Socket.io issues
+* Verify uploads
+* Verify routing
+* Verify build success
+* Verify deployment readiness
+
+Deliver:
+
+* Complete Source Code
+* Professional README
+* Setup Guide
+* Deployment Guide
+* Sample Data
+* Internship-Ready Submission
+
+Do not stop implementation for optional questions.
+
+Only request the MongoDB Atlas connection string if absolutely required.
+
+Otherwise continue building automatically until the entire project is complete.

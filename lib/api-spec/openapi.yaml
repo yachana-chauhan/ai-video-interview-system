@@ -1,22 +1,28 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: AI Video Interview System API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: candidates
+    description: Candidate management
+  - name: interviews
+    description: Interview management
+  - name: activities
+    description: Proctoring activities
+  - name: dashboard
+    description: Recruiter dashboard
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +30,270 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /candidates/register:
+    post:
+      operationId: registerCandidate
+      tags: [candidates]
+      summary: Register a new candidate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CandidateRegistration"
+      responses:
+        "201":
+          description: Candidate registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Candidate"
+        "409":
+          description: Email already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /candidates/login:
+    post:
+      operationId: loginCandidate
+      tags: [candidates]
+      summary: Login a candidate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CandidateLogin"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /candidates:
+    get:
+      operationId: listCandidates
+      tags: [candidates]
+      summary: List all candidates
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: recommendation
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of candidates with interview summaries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CandidateWithInterview"
+
+  /candidates/{id}:
+    get:
+      operationId: getCandidate
+      tags: [candidates]
+      summary: Get candidate by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Candidate details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CandidateWithInterview"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /interviews:
+    post:
+      operationId: createInterview
+      tags: [interviews]
+      summary: Start an interview for a candidate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InterviewInput"
+      responses:
+        "201":
+          description: Interview created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Interview"
+
+  /interviews/{id}:
+    get:
+      operationId: getInterview
+      tags: [interviews]
+      summary: Get interview by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Interview details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Interview"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateInterview
+      tags: [interviews]
+      summary: Update interview (scores, status, video URL)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InterviewUpdate"
+      responses:
+        "200":
+          description: Interview updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Interview"
+
+  /interviews/{id}/complete:
+    post:
+      operationId: completeInterview
+      tags: [interviews]
+      summary: Mark interview as complete and generate AI scores
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Interview completed with AI evaluation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Interview"
+
+  /activities:
+    post:
+      operationId: logActivity
+      tags: [activities]
+      summary: Log a proctoring activity or violation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActivityInput"
+      responses:
+        "201":
+          description: Activity logged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Activity"
+
+  /candidates/{id}/activities:
+    get:
+      operationId: getCandidateActivities
+      tags: [activities]
+      summary: Get all proctoring activities for a candidate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of activities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Activity"
+
+  /dashboard/stats:
+    get:
+      operationId: getDashboardStats
+      tags: [dashboard]
+      summary: Get recruiter dashboard statistics
+      responses:
+        "200":
+          description: Dashboard statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
+  /dashboard/recent-activity:
+    get:
+      operationId: getRecentActivity
+      tags: [dashboard]
+      summary: Get recent activity feed for recruiter
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Recent activities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityWithCandidate"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +301,210 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+
+    Candidate:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        status:
+          type: string
+        interviewDate:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required: [id, name, email, status, createdAt]
+
+    CandidateWithInterview:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        status:
+          type: string
+        interviewDate:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+        interview:
+          $ref: "#/components/schemas/Interview"
+        violationCount:
+          type: integer
+      required: [id, name, email, status, createdAt, violationCount]
+
+    CandidateRegistration:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+      required: [name, email, password]
+
+    CandidateLogin:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required: [email, password]
+
+    LoginResponse:
+      type: object
+      properties:
+        candidate:
+          $ref: "#/components/schemas/Candidate"
+        token:
+          type: string
+      required: [candidate, token]
+
+    Interview:
+      type: object
+      properties:
+        id:
+          type: integer
+        candidateId:
+          type: integer
+        videoUrl:
+          type: ["string", "null"]
+        transcript:
+          type: ["string", "null"]
+        communicationScore:
+          type: ["number", "null"]
+        technicalScore:
+          type: ["number", "null"]
+        confidenceScore:
+          type: ["number", "null"]
+        overallScore:
+          type: ["number", "null"]
+        recommendation:
+          type: ["string", "null"]
+        status:
+          type: string
+        completedAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+      required: [id, candidateId, status, createdAt]
+
+    InterviewInput:
+      type: object
+      properties:
+        candidateId:
+          type: integer
+      required: [candidateId]
+
+    InterviewUpdate:
+      type: object
+      properties:
+        videoUrl:
+          type: string
+        transcript:
+          type: string
+        status:
+          type: string
+
+    Activity:
+      type: object
+      properties:
+        id:
+          type: integer
+        candidateId:
+          type: integer
+        activityType:
+          type: string
+        severity:
+          type: string
+        details:
+          type: ["string", "null"]
+        timestamp:
+          type: string
+      required: [id, candidateId, activityType, severity, timestamp]
+
+    ActivityInput:
+      type: object
+      properties:
+        candidateId:
+          type: integer
+        activityType:
+          type: string
+        severity:
+          type: string
+        details:
+          type: string
+      required: [candidateId, activityType, severity]
+
+    ActivityWithCandidate:
+      type: object
+      properties:
+        id:
+          type: integer
+        candidateId:
+          type: integer
+        candidateName:
+          type: string
+        activityType:
+          type: string
+        severity:
+          type: string
+        details:
+          type: ["string", "null"]
+        timestamp:
+          type: string
+      required: [id, candidateId, candidateName, activityType, severity, timestamp]
+
+    DashboardStats:
+      type: object
+      properties:
+        totalCandidates:
+          type: integer
+        completedInterviews:
+          type: integer
+        pendingInterviews:
+          type: integer
+        inProgressInterviews:
+          type: integer
+        averageOverallScore:
+          type: ["number", "null"]
+        strongRecommendations:
+          type: integer
+        considerRecommendations:
+          type: integer
+        notRecommendedCount:
+          type: integer
+        totalViolations:
+          type: integer
+        recentViolations:
+          type: integer
+      required:
+        - totalCandidates
+        - completedInterviews
+        - pendingInterviews
+        - inProgressInterviews
+        - strongRecommendations
+        - considerRecommendations
+        - notRecommendedCount
+        - totalViolations
+        - recentViolations

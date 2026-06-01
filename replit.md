@@ -1,6 +1,6 @@
-# [Project name]
+# InterviewAI
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+AI-powered video interview platform for structured candidate evaluation with real-time proctoring and automated scoring.
 
 ## Run & Operate
 
@@ -14,23 +14,40 @@ _Replace the heading above with the project's name, and this line with one sente
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
+- API: Express 5 (port 8080, path `/api`)
+- Frontend: React + Vite (port auto-assigned, path `/`)
 - DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
+- Validation: Zod, `drizzle-zod`
+- Real-time: Socket.io
 - API codegen: Orval (from OpenAPI spec)
 - Build: esbuild (CJS bundle)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/interview-app/src/pages/` — all frontend pages (landing, register, login, hardware-check, interview, complete, recruiter/*)
+- `artifacts/interview-app/src/context/auth.tsx` — candidate auth context
+- `artifacts/interview-app/src/App.tsx` — router (wouter)
+- `artifacts/api-server/src/routes/` — Express route handlers
+- `artifacts/api-server/src/lib/socket.ts` — Socket.io singleton
+- `lib/db/src/schema/` — Drizzle schema (candidates, interviews, activities)
+- `lib/api-spec/openapi.yaml` — OpenAPI 3.0 spec (source of truth)
+- `lib/api-client-react/src/generated/` — generated React Query hooks
+- `lib/api-zod/src/generated/` — generated Zod schemas
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Contract-first: OpenAPI spec drives Zod validation on the server and React Query hooks on the client.
+- Candidate auth is a simple base64 token stored in localStorage (suitable for demo/prototype).
+- Recruiter auth is client-side only: `recruiter@company.com` / `recruiter123`, stored in localStorage.
+- AI scores are mock-generated server-side (random values in 5.5–8.5 range) — replace with real AI scoring in production.
+- Socket.io is mounted on the same HTTP server as Express; clients connect to `/api/socket.io`.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- **Candidates**: Register → camera/mic hardware check → fullscreen interview with 5 structured questions → view results
+- **Proctoring**: Detects tab switches and fullscreen exits; logs violations as activities in real time
+- **Recruiter dashboard**: Live view of active candidates, violation alerts via Socket.io, filterable candidate list
+- **AI scoring**: Communication, Technical, and Confidence scores with radar chart visualization on candidate detail page
 
 ## User preferences
 
@@ -38,7 +55,9 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Socket.io client must connect to `/api/socket.io` (not root `/socket.io`) because the API server is mounted at `/api`
+- Zod imports must use `"zod"` not `"zod/v4"` in the api-server package
+- Run `pnpm run typecheck:libs` after DB schema changes before typechecking artifacts
 
 ## Pointers
 
