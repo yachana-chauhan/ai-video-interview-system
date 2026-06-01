@@ -96,11 +96,15 @@ export interface Activity {
   timestamp: string;
 }
 
+export type ActivityInputMetadata = { [key: string]: unknown };
+
 export interface ActivityInput {
   candidateId: number;
   activityType: string;
   severity: string;
   details?: string;
+  interviewId?: number | null;
+  metadata?: ActivityInputMetadata;
 }
 
 export interface ActivityWithCandidate {

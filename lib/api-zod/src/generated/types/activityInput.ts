@@ -5,10 +5,13 @@
  * AI Video Interview System API
  * OpenAPI spec version: 0.1.0
  */
+import type { ActivityInputMetadata } from './activityInputMetadata';
 
 export interface ActivityInput {
   candidateId: number;
   activityType: string;
   severity: string;
   details?: string;
+  interviewId?: number | null;
+  metadata?: ActivityInputMetadata;
 }

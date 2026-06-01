@@ -29,6 +29,26 @@ async function requestUploadUrl(name: string, size: number, contentType: string)
   return res.json();
 }
 
+async function apiPost(path: string, body: unknown): Promise<void> {
+  try {
+    await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {}
+}
+
+async function apiPatch(path: string, body: unknown): Promise<void> {
+  try {
+    await fetch(path, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {}
+}
+
 export default function InterviewPage() {
   const [, setLocation] = useLocation();
   const { candidate, setCandidate } = useAuth();
@@ -51,6 +71,10 @@ export default function InterviewPage() {
   const warningIdRef = useRef(0);
   const interviewIdRef = useRef<number | null>(null);
 
+  // Session tracking refs
+  const questionStartTimesRef = useRef<Record<number, number>>({});
+  const sessionCreatedRef = useRef(false);
+
   const createInterview = useCreateInterview();
   const completeInterview = useCompleteInterview();
   const updateInterview = useUpdateInterview();
@@ -61,6 +85,21 @@ export default function InterviewPage() {
     initInterview();
     return cleanup;
   }, []);
+
+  async function createMongoSession(ivId: number) {
+    if (sessionCreatedRef.current) return;
+    sessionCreatedRef.current = true;
+    await apiPost("/api/sessions", {
+      interviewId: ivId,
+      candidateId: candidate!.id,
+      userAgent: navigator.userAgent,
+      platform: navigator.platform,
+    });
+  }
+
+  async function patchMongoSession(ivId: number, data: Record<string, unknown>) {
+    await apiPatch(`/api/sessions/${ivId}`, data);
+  }
 
   async function initInterview() {
     if (!candidate) return;
@@ -73,12 +112,24 @@ export default function InterviewPage() {
       createInterview.mutate(
         { data: { candidateId: candidate.id } },
         {
-          onSuccess: (interview) => {
+          onSuccess: async (interview) => {
             setInterviewId(interview.id);
             interviewIdRef.current = interview.id;
             const c = { ...candidate, interviewId: interview.id };
             setCandidate(c);
-            logActivity.mutate({ data: { candidateId: candidate.id, activityType: "interview_started", severity: "info", details: "Interview session started" } });
+
+            logActivity.mutate({
+              data: {
+                candidateId: candidate.id,
+                activityType: "interview_started",
+                severity: "info",
+                details: "Interview session started",
+              },
+            });
+
+            // Create MongoDB session document
+            await createMongoSession(interview.id);
+
             setPhase("recording");
             startQuestion(0);
           },
@@ -127,6 +178,19 @@ export default function InterviewPage() {
     setTimeLeft(QUESTION_TIME);
     setIsRecording(true);
     startRecorder();
+
+    // Track question start time
+    const now = Date.now();
+    questionStartTimesRef.current[idx] = now;
+
+    // Patch MongoDB session with question start
+    const ivId = interviewIdRef.current;
+    if (ivId) {
+      patchMongoSession(ivId, {
+        questionTimings: [{ index: idx, startedAt: new Date(now).toISOString() }],
+      });
+    }
+
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
       setTimeLeft((t) => {
@@ -143,6 +207,26 @@ export default function InterviewPage() {
   async function nextQuestion() {
     if (timerRef.current) clearInterval(timerRef.current);
     setIsRecording(false);
+
+    const ivId = interviewIdRef.current;
+    const now = Date.now();
+    const startTime = questionStartTimesRef.current[questionIndex] ?? now;
+    const timeUsed = Math.round((now - startTime) / 1000);
+    const hasRecording = chunksRef.current.length > 0;
+
+    // Patch MongoDB: question completed
+    if (ivId) {
+      await patchMongoSession(ivId, {
+        completedQuestions: questionIndex + 1,
+        questionTimings: [{
+          index: questionIndex,
+          completedAt: new Date(now).toISOString(),
+          timeUsed,
+          recorded: hasRecording,
+        }],
+      });
+    }
+
     await stopRecorder();
     const next = questionIndex + 1;
     if (next >= QUESTIONS.length) {
@@ -183,10 +267,20 @@ export default function InterviewPage() {
     cleanup();
 
     const ivId = interviewIdRef.current;
+    const completedAt = new Date().toISOString();
     const videoPath = await uploadRecording();
 
+    // Update PostgreSQL interview record with video URL
     if (videoPath && ivId) {
       updateInterview.mutate({ id: ivId, data: { videoUrl: videoPath } });
+    }
+
+    // Patch MongoDB session with completion and video path
+    if (ivId) {
+      await patchMongoSession(ivId, {
+        completedAt,
+        ...(videoPath ? { videoObjectPath: videoPath } : {}),
+      });
     }
 
     if (!ivId) { setLocation("/interview/complete"); return; }
@@ -221,7 +315,16 @@ export default function InterviewPage() {
     const handler = () => {
       if (document.hidden) {
         addWarning("Tab switch detected — this has been logged.");
-        logActivity.mutate({ data: { candidateId: candidate.id, activityType: "tab_switch", severity: "warning", details: `Candidate switched tabs during Q${questionIndex + 1}` } });
+        logActivity.mutate({
+          data: {
+            candidateId: candidate.id,
+            activityType: "tab_switch",
+            severity: "warning",
+            details: `Candidate switched tabs during Q${questionIndex + 1}`,
+            interviewId: interviewIdRef.current ?? undefined,
+            metadata: { questionIndex },
+          },
+        });
       }
     };
     document.addEventListener("visibilitychange", handler);
@@ -233,7 +336,16 @@ export default function InterviewPage() {
     const handler = () => {
       if (!document.fullscreenElement) {
         addWarning("Fullscreen exit detected — please return to fullscreen.");
-        logActivity.mutate({ data: { candidateId: candidate.id, activityType: "fullscreen_exit", severity: "warning", details: `Candidate exited fullscreen during Q${questionIndex + 1}` } });
+        logActivity.mutate({
+          data: {
+            candidateId: candidate.id,
+            activityType: "fullscreen_exit",
+            severity: "warning",
+            details: `Candidate exited fullscreen during Q${questionIndex + 1}`,
+            interviewId: interviewIdRef.current ?? undefined,
+            metadata: { questionIndex },
+          },
+        });
         document.documentElement.requestFullscreen().catch(() => {});
       }
     };

@@ -229,7 +229,9 @@ export const LogActivityBody = zod.object({
   "candidateId": zod.number(),
   "activityType": zod.string(),
   "severity": zod.string(),
-  "details": zod.string().optional()
+  "details": zod.string().optional(),
+  "interviewId": zod.number().nullish(),
+  "metadata": zod.record(zod.string(), zod.unknown()).optional()
 })
 
 

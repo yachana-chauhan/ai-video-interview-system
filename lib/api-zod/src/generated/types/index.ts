@@ -8,6 +8,7 @@
 
 export * from './activity';
 export * from './activityInput';
+export * from './activityInputMetadata';
 export * from './activityWithCandidate';
 export * from './candidate';
 export * from './candidateLogin';

@@ -481,6 +481,12 @@ components:
           type: string
         details:
           type: string
+        interviewId:
+          type: integer
+          nullable: true
+        metadata:
+          type: object
+          additionalProperties: true
       required: [candidateId, activityType, severity]
 
     ActivityWithCandidate:

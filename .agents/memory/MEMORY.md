@@ -1,2 +1,4 @@
 - [Socket.io proxy path](socket-proxy-path.md) — socket.io must use path `/api/socket.io` (not `/socket.io`) to route through the shared proxy correctly.
 - [Video upload pattern](video-upload-pattern.md) — MediaRecorder blobs are uploaded via presigned GCS URL after interview completes; objectPath stored on interview record.
+- [MongoDB non-blocking pattern](mongo-nonblocking.md) — MongoDB writes must never block the PostgreSQL response; always fire-and-forget with caught errors so PG remains the reliable source of truth.
+- [Zod import convention](zod-import.md) — api-server must import from `"zod"` not `"zod/v4"` — the package resolves differently in this workspace.
