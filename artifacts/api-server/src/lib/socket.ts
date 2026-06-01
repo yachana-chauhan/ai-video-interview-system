@@ -6,7 +6,7 @@ let io: SocketServer | null = null;
 export function initSocket(httpServer: HttpServer): SocketServer {
   io = new SocketServer(httpServer, {
     cors: { origin: "*" },
-    path: "/socket.io",
+    path: "/api/socket.io",
   });
 
   io.on("connection", (socket) => {

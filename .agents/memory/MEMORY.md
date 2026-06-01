@@ -1,0 +1,2 @@
+- [Socket.io proxy path](socket-proxy-path.md) — socket.io must use path `/api/socket.io` (not `/socket.io`) to route through the shared proxy correctly.
+- [Video upload pattern](video-upload-pattern.md) — MediaRecorder blobs are uploaded via presigned GCS URL after interview completes; objectPath stored on interview record.

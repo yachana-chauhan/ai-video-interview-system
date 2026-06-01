@@ -3,8 +3,8 @@ import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { useToast } from "@/hooks/use-toast";
-import { useCreateInterview, useCompleteInterview, useLogActivity } from "@workspace/api-client-react";
-import { AlertTriangle, Mic, MicOff, Camera, CameraOff, Clock, ChevronRight } from "lucide-react";
+import { useCreateInterview, useCompleteInterview, useLogActivity, useUpdateInterview } from "@workspace/api-client-react";
+import { AlertTriangle, Mic, Camera, ChevronRight, Upload } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const QUESTIONS = [
@@ -19,27 +19,41 @@ const QUESTION_TIME = 90;
 
 type ViolationWarning = { message: string; id: number };
 
+async function requestUploadUrl(name: string, size: number, contentType: string): Promise<{ uploadURL: string; objectPath: string }> {
+  const res = await fetch("/api/storage/uploads/request-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, size, contentType }),
+  });
+  if (!res.ok) throw new Error("Failed to get upload URL");
+  return res.json();
+}
+
 export default function InterviewPage() {
   const [, setLocation] = useLocation();
   const { candidate, setCandidate } = useAuth();
   const { toast } = useToast();
 
   const [interviewId, setInterviewId] = useState<number | null>(null);
-  const [phase, setPhase] = useState<"starting" | "recording" | "done">("starting");
+  const [phase, setPhase] = useState<"starting" | "recording" | "uploading" | "done">("starting");
   const [questionIndex, setQuestionIndex] = useState(0);
   const [timeLeft, setTimeLeft] = useState(QUESTION_TIME);
   const [isRecording, setIsRecording] = useState(false);
   const [warnings, setWarnings] = useState<ViolationWarning[]>([]);
   const [violationCount, setViolationCount] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const warningIdRef = useRef(0);
+  const interviewIdRef = useRef<number | null>(null);
 
   const createInterview = useCreateInterview();
   const completeInterview = useCompleteInterview();
+  const updateInterview = useUpdateInterview();
   const logActivity = useLogActivity();
 
   useEffect(() => {
@@ -54,7 +68,6 @@ export default function InterviewPage() {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       streamRef.current = stream;
       if (videoRef.current) videoRef.current.srcObject = stream;
-
       await document.documentElement.requestFullscreen().catch(() => {});
 
       createInterview.mutate(
@@ -62,6 +75,7 @@ export default function InterviewPage() {
         {
           onSuccess: (interview) => {
             setInterviewId(interview.id);
+            interviewIdRef.current = interview.id;
             const c = { ...candidate, interviewId: interview.id };
             setCandidate(c);
             logActivity.mutate({ data: { candidateId: candidate.id, activityType: "interview_started", severity: "info", details: "Interview session started" } });
@@ -77,10 +91,42 @@ export default function InterviewPage() {
     }
   }
 
+  function startRecorder() {
+    if (!streamRef.current) return;
+    chunksRef.current = [];
+    const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+      ? "video/webm;codecs=vp9"
+      : MediaRecorder.isTypeSupported("video/webm")
+      ? "video/webm"
+      : "video/mp4";
+
+    try {
+      const recorder = new MediaRecorder(streamRef.current, { mimeType, videoBitsPerSecond: 500_000 });
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      recorder.start(1000);
+      recorderRef.current = recorder;
+    } catch {
+      // If MediaRecorder fails, interview continues without recording
+    }
+  }
+
+  function stopRecorder(): Promise<Blob | null> {
+    return new Promise((resolve) => {
+      const recorder = recorderRef.current;
+      if (!recorder || recorder.state === "inactive") { resolve(null); return; }
+      recorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "video/webm" });
+        resolve(blob.size > 0 ? blob : null);
+      };
+      recorder.stop();
+    });
+  }
+
   function startQuestion(idx: number) {
     setQuestionIndex(idx);
     setTimeLeft(QUESTION_TIME);
     setIsRecording(true);
+    startRecorder();
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
       setTimeLeft((t) => {
@@ -94,23 +140,58 @@ export default function InterviewPage() {
     }, 1000);
   }
 
-  function nextQuestion() {
+  async function nextQuestion() {
     if (timerRef.current) clearInterval(timerRef.current);
     setIsRecording(false);
+    await stopRecorder();
     const next = questionIndex + 1;
     if (next >= QUESTIONS.length) {
-      finishInterview();
+      await finishInterview();
     } else {
       setTimeout(() => startQuestion(next), 500);
     }
   }
 
-  function finishInterview() {
-    setPhase("done");
+  async function uploadRecording(): Promise<string | null> {
+    if (chunksRef.current.length === 0) return null;
+    try {
+      const ext = "webm";
+      const blob = new Blob(chunksRef.current, { type: "video/webm" });
+      const filename = `interview-${Date.now()}.${ext}`;
+      const { uploadURL, objectPath } = await requestUploadUrl(filename, blob.size, "video/webm");
+
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) setUploadProgress(Math.round((e.loaded / e.total) * 100));
+        };
+        xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error(`Upload failed: ${xhr.status}`)));
+        xhr.onerror = () => reject(new Error("Upload error"));
+        xhr.open("PUT", uploadURL);
+        xhr.setRequestHeader("Content-Type", "video/webm");
+        xhr.send(blob);
+      });
+
+      return objectPath;
+    } catch {
+      return null;
+    }
+  }
+
+  async function finishInterview() {
+    setPhase("uploading");
     cleanup();
-    if (!interviewId) { setLocation("/interview/complete"); return; }
+
+    const ivId = interviewIdRef.current;
+    const videoPath = await uploadRecording();
+
+    if (videoPath && ivId) {
+      updateInterview.mutate({ id: ivId, data: { videoUrl: videoPath } });
+    }
+
+    if (!ivId) { setLocation("/interview/complete"); return; }
     completeInterview.mutate(
-      { id: interviewId },
+      { id: ivId },
       {
         onSuccess: (iv) => {
           const c = candidate ? { ...candidate, interviewId: iv.id } : null;
@@ -135,32 +216,30 @@ export default function InterviewPage() {
     setTimeout(() => setWarnings((w) => w.filter((x) => x.id !== id)), 4000);
   }
 
-  // Tab switch detection
   useEffect(() => {
     if (phase !== "recording" || !candidate) return;
     const handler = () => {
       if (document.hidden) {
         addWarning("Tab switch detected — this has been logged.");
-        logActivity.mutate({ data: { candidateId: candidate.id, activityType: "tab_switch", severity: "warning", details: "Candidate switched tabs" } });
+        logActivity.mutate({ data: { candidateId: candidate.id, activityType: "tab_switch", severity: "warning", details: `Candidate switched tabs during Q${questionIndex + 1}` } });
       }
     };
     document.addEventListener("visibilitychange", handler);
     return () => document.removeEventListener("visibilitychange", handler);
-  }, [phase, candidate]);
+  }, [phase, candidate, questionIndex]);
 
-  // Fullscreen exit detection
   useEffect(() => {
     if (phase !== "recording" || !candidate) return;
     const handler = () => {
       if (!document.fullscreenElement) {
         addWarning("Fullscreen exit detected — please return to fullscreen.");
-        logActivity.mutate({ data: { candidateId: candidate.id, activityType: "fullscreen_exit", severity: "warning", details: "Candidate exited fullscreen" } });
+        logActivity.mutate({ data: { candidateId: candidate.id, activityType: "fullscreen_exit", severity: "warning", details: `Candidate exited fullscreen during Q${questionIndex + 1}` } });
         document.documentElement.requestFullscreen().catch(() => {});
       }
     };
     document.addEventListener("fullscreenchange", handler);
     return () => document.removeEventListener("fullscreenchange", handler);
-  }, [phase, candidate]);
+  }, [phase, candidate, questionIndex]);
 
   const timerPct = (timeLeft / QUESTION_TIME) * 100;
   const timerColor = timeLeft > 30 ? "#3b82f6" : timeLeft > 10 ? "#f59e0b" : "#ef4444";
@@ -176,9 +255,27 @@ export default function InterviewPage() {
     );
   }
 
+  if (phase === "uploading") {
+    return (
+      <div className="min-h-screen bg-sidebar flex items-center justify-center">
+        <div className="text-center text-sidebar-foreground max-w-sm">
+          <Upload className="w-10 h-10 text-primary mx-auto mb-4 animate-pulse" />
+          <p className="text-white font-medium mb-2">Uploading your recording…</p>
+          <p className="text-sm text-sidebar-foreground/50 mb-4">Please don't close this tab.</p>
+          <div className="w-full bg-sidebar-border rounded-full h-1.5">
+            <div
+              className="bg-primary h-1.5 rounded-full transition-all duration-300"
+              style={{ width: `${uploadProgress}%` }}
+            />
+          </div>
+          <p className="text-xs text-sidebar-foreground/30 mt-2">{uploadProgress}%</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-sidebar flex flex-col" data-testid="interview-page">
-      {/* Violations warnings */}
       <AnimatePresence>
         {warnings.map((w) => (
           <motion.div
@@ -194,7 +291,6 @@ export default function InterviewPage() {
         ))}
       </AnimatePresence>
 
-      {/* Header */}
       <div className="flex items-center justify-between px-6 py-3 border-b border-sidebar-border">
         <div className="flex items-center gap-3">
           <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
@@ -222,9 +318,7 @@ export default function InterviewPage() {
         </div>
       </div>
 
-      {/* Main */}
       <div className="flex-1 flex gap-0">
-        {/* Question area */}
         <div className="flex-1 flex flex-col items-center justify-center p-12">
           <AnimatePresence mode="wait">
             <motion.div
@@ -241,7 +335,6 @@ export default function InterviewPage() {
                 {QUESTIONS[questionIndex]}
               </h2>
 
-              {/* Timer */}
               <div className="flex items-center gap-4 mb-8">
                 <div className="relative w-12 h-12">
                   <svg className="w-12 h-12 -rotate-90" viewBox="0 0 48 48">
@@ -260,11 +353,9 @@ export default function InterviewPage() {
                     <span className="text-xs font-mono font-bold text-white">{timeLeft}</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <div className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border ${isRecording ? "bg-red-500/10 border-red-500/30 text-red-400" : "bg-muted/20 border-sidebar-border text-sidebar-foreground/50"}`}>
-                    <div className={`w-1.5 h-1.5 rounded-full ${isRecording ? "bg-red-500 animate-pulse" : "bg-muted-foreground/30"}`} />
-                    {isRecording ? "Recording" : "Paused"}
-                  </div>
+                <div className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border ${isRecording ? "bg-red-500/10 border-red-500/30 text-red-400" : "bg-muted/20 border-sidebar-border text-sidebar-foreground/50"}`}>
+                  <div className={`w-1.5 h-1.5 rounded-full ${isRecording ? "bg-red-500 animate-pulse" : "bg-muted-foreground/30"}`} />
+                  {isRecording ? "Recording" : "Paused"}
                 </div>
               </div>
 
@@ -283,7 +374,6 @@ export default function InterviewPage() {
           </AnimatePresence>
         </div>
 
-        {/* Webcam sidebar */}
         <div className="w-80 border-l border-sidebar-border flex flex-col">
           <div className="p-4 border-b border-sidebar-border">
             <div className="text-xs font-medium text-sidebar-foreground/50 uppercase tracking-wider">Your Camera</div>
@@ -303,11 +393,9 @@ export default function InterviewPage() {
             </div>
           </div>
           <div className="p-4 space-y-3">
-            <div className="text-xs text-sidebar-foreground/50">
-              {candidate?.name}
-            </div>
+            <div className="text-xs text-sidebar-foreground/50">{candidate?.name}</div>
             <div className="space-y-1.5">
-              {QUESTIONS.map((q, i) => (
+              {QUESTIONS.map((_, i) => (
                 <div
                   key={i}
                   className={`flex items-center gap-2 text-xs px-2 py-1.5 rounded transition-colors ${

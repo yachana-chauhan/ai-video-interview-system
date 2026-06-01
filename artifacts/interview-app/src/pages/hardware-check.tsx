@@ -7,6 +7,8 @@ import { motion } from "framer-motion";
 
 type CheckStatus = "idle" | "checking" | "ok" | "error";
 
+const BAR_COUNT = 12;
+
 export default function HardwareCheckPage() {
   const [, setLocation] = useLocation();
   const { candidate } = useAuth();
@@ -14,32 +16,62 @@ export default function HardwareCheckPage() {
   const [micStatus, setMicStatus] = useState<CheckStatus>("idle");
   const [cameraError, setCameraError] = useState("");
   const [micError, setMicError] = useState("");
+  const [micLevel, setMicLevel] = useState(0);
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const animFrameRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!candidate) { setLocation("/login"); return; }
     startChecks();
-    return () => { streamRef.current?.getTracks().forEach((t) => t.stop()); };
+    return () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      audioCtxRef.current?.close();
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+    };
   }, []);
 
   async function startChecks() {
     setCameraStatus("checking");
     setMicStatus("checking");
+    setMicLevel(0);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
+      if (videoRef.current) videoRef.current.srcObject = stream;
       setCameraStatus("ok");
       setMicStatus("ok");
+      startMicMeter(stream);
     } catch (err: unknown) {
       const msg = (err as Error).message ?? "Permission denied";
       setCameraStatus("error");
       setMicStatus("error");
       setCameraError(msg);
       setMicError(msg);
+    }
+  }
+
+  function startMicMeter(stream: MediaStream) {
+    try {
+      const ctx = new AudioContext();
+      audioCtxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+
+      function tick() {
+        analyser.getByteFrequencyData(data);
+        const avg = data.reduce((a, b) => a + b, 0) / data.length;
+        setMicLevel(Math.min(avg / 80, 1));
+        animFrameRef.current = requestAnimationFrame(tick);
+      }
+      tick();
+    } catch {
+      // Audio context not available; skip meter
     }
   }
 
@@ -55,11 +87,7 @@ export default function HardwareCheckPage() {
 
   return (
     <div className="min-h-screen bg-sidebar flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-2xl"
-      >
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-2xl">
         <div className="text-center mb-8">
           <h1 className="text-2xl font-bold text-white">Hardware Check</h1>
           <p className="text-sidebar-foreground/60 text-sm mt-2">
@@ -71,14 +99,7 @@ export default function HardwareCheckPage() {
           {/* Camera preview */}
           <div className="bg-card border border-card-border rounded-xl overflow-hidden">
             <div className="bg-black aspect-video relative">
-              <video
-                ref={videoRef}
-                autoPlay
-                muted
-                playsInline
-                className="w-full h-full object-cover"
-                data-testid="video-preview"
-              />
+              <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover" data-testid="video-preview" />
               {cameraStatus !== "ok" && (
                 <div className="absolute inset-0 flex items-center justify-center">
                   <Camera className="w-12 h-12 text-muted-foreground/30" />
@@ -101,10 +122,32 @@ export default function HardwareCheckPage() {
           {/* Microphone check */}
           <div className="bg-card border border-card-border rounded-xl overflow-hidden">
             <div className="bg-muted aspect-video flex items-center justify-center">
-              <div className="text-center">
-                <Mic className={`w-16 h-16 mx-auto mb-4 ${micStatus === "ok" ? "text-primary animate-pulse" : "text-muted-foreground/30"}`} />
+              <div className="text-center w-full px-8">
+                <Mic className={`w-12 h-12 mx-auto mb-5 transition-colors ${micStatus === "ok" ? "text-primary" : "text-muted-foreground/30"}`} />
                 {micStatus === "ok" && (
-                  <p className="text-xs text-muted-foreground">Speak to test your microphone</p>
+                  <div className="flex items-end justify-center gap-1 h-8" aria-label="Microphone level">
+                    {Array.from({ length: BAR_COUNT }).map((_, i) => {
+                      const threshold = i / BAR_COUNT;
+                      const active = micLevel > threshold;
+                      const color = i < BAR_COUNT * 0.6 ? "#22c55e" : i < BAR_COUNT * 0.85 ? "#f59e0b" : "#ef4444";
+                      return (
+                        <div
+                          key={i}
+                          className="w-1.5 rounded-sm transition-all duration-75"
+                          style={{
+                            height: `${30 + i * 4}%`,
+                            backgroundColor: active ? color : "rgba(255,255,255,0.08)",
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+                {micStatus !== "ok" && (
+                  <p className="text-xs text-muted-foreground/40 mt-2">No signal</p>
+                )}
+                {micStatus === "ok" && micLevel < 0.05 && (
+                  <p className="text-xs text-muted-foreground mt-2">Speak to test your microphone</p>
                 )}
               </div>
             </div>
@@ -136,9 +179,7 @@ export default function HardwareCheckPage() {
 
         <div className="mt-8 flex gap-3 justify-end">
           {hasError ? (
-            <Button onClick={startChecks} variant="outline" data-testid="button-retry">
-              Retry Check
-            </Button>
+            <Button onClick={startChecks} variant="outline" data-testid="button-retry">Retry Check</Button>
           ) : (
             <Button
               onClick={() => setLocation("/instructions")}

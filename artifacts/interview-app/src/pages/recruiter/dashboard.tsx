@@ -35,7 +35,7 @@ export default function RecruiterDashboardPage() {
 
   // Socket.io real-time
   useEffect(() => {
-    const socket = io(window.location.origin, { path: "/socket.io", transports: ["websocket", "polling"] });
+    const socket = io(window.location.origin, { path: "/api/socket.io", transports: ["websocket", "polling"] });
 
     socket.on("violation_alert", (data: { candidateName: string; activityType: string }) => {
       toast({

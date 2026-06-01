@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { useParams, Link } from "wouter";
 import RecruiterLayout from "@/components/recruiter-layout";
 import {
@@ -6,9 +7,79 @@ import {
   getGetCandidateQueryKey,
   getGetCandidateActivitiesQueryKey,
 } from "@workspace/api-client-react";
-import { ArrowLeft, AlertTriangle, CheckCircle, Clock, Zap, Video, Mic, Camera } from "lucide-react";
+import { ArrowLeft, AlertTriangle, CheckCircle, Clock, Zap, Video, Mic, Camera, FileText } from "lucide-react";
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer, PolarRadiusAxis } from "recharts";
 import { motion } from "framer-motion";
+import { Button } from "@/components/ui/button";
+
+function RecruiterNotes({ candidateId, recommendation }: { candidateId: number; recommendation?: string | null }) {
+  const key = `recruiter-notes-${candidateId}`;
+  const [notes, setNotes] = useState(() => localStorage.getItem(key) ?? "");
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => { setNotes(localStorage.getItem(key) ?? ""); }, [key]);
+
+  function save() {
+    localStorage.setItem(key, notes);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  }
+
+  const overrideKey = `recruiter-override-${candidateId}`;
+  const [override, setOverride] = useState(() => localStorage.getItem(overrideKey) ?? recommendation ?? "");
+
+  const OPTIONS = ["Strong Yes", "Consider", "No"];
+  const COLORS: Record<string, string> = {
+    "Strong Yes": "text-green-400 border-green-500/40 bg-green-500/10",
+    "Consider": "text-amber-400 border-amber-500/40 bg-amber-500/10",
+    "No": "text-red-400 border-red-500/40 bg-red-500/10",
+  };
+
+  return (
+    <div className="bg-sidebar-accent/20 border border-sidebar-border rounded-xl p-6 space-y-5">
+      <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+        <FileText className="w-4 h-4 text-sidebar-foreground/40" />
+        Recruiter Evaluation
+      </h2>
+
+      <div>
+        <label className="text-xs text-sidebar-foreground/50 uppercase tracking-wider mb-2 block">Override Recommendation</label>
+        <div className="flex gap-2">
+          {OPTIONS.map((opt) => (
+            <button
+              key={opt}
+              onClick={() => { setOverride(opt); localStorage.setItem(overrideKey, opt); }}
+              className={`text-xs px-3 py-1.5 rounded-full border transition-all ${
+                override === opt ? (COLORS[opt] ?? "") : "text-sidebar-foreground/40 border-sidebar-border hover:border-sidebar-foreground/30"
+              }`}
+              data-testid={`override-${opt.toLowerCase().replace(" ", "-")}`}
+            >
+              {opt}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <label className="text-xs text-sidebar-foreground/50 uppercase tracking-wider mb-2 block">Private Notes</label>
+        <textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          rows={4}
+          placeholder="Add interview notes, observations, follow-up actions…"
+          className="w-full bg-sidebar-border/30 border border-sidebar-border rounded-lg p-3 text-sm text-white placeholder:text-sidebar-foreground/30 resize-none focus:outline-none focus:border-primary/50"
+          data-testid="recruiter-notes"
+        />
+        <div className="flex items-center justify-between mt-2">
+          <span className={`text-xs transition-opacity ${saved ? "text-green-400 opacity-100" : "opacity-0"}`}>Saved</span>
+          <Button size="sm" onClick={save} className="bg-primary/80 hover:bg-primary text-white text-xs h-7 px-3" data-testid="button-save-notes">
+            Save Notes
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const ACTIVITY_ICONS: Record<string, typeof AlertTriangle> = {
   tab_switch: AlertTriangle,
@@ -197,15 +268,29 @@ export default function RecruiterCandidateDetailPage() {
             {/* Video section */}
             <div className="bg-sidebar-accent/20 border border-sidebar-border rounded-xl p-6">
               <h2 className="text-sm font-semibold text-white mb-4">Interview Recording</h2>
-              <div className="bg-black rounded-lg aspect-video flex items-center justify-center border border-sidebar-border">
-                <div className="text-center">
-                  <Video className="w-10 h-10 text-sidebar-foreground/20 mx-auto mb-2" />
-                  <p className="text-xs text-sidebar-foreground/30">
-                    {iv?.status === "completed" ? "Recording processing..." : "No recording available yet."}
-                  </p>
+              {(candidate as { interview?: { videoUrl?: string | null } }).interview?.videoUrl ? (
+                <video
+                  controls
+                  className="w-full rounded-lg border border-sidebar-border bg-black"
+                  src={`/api/storage/objects${(candidate as { interview?: { videoUrl?: string | null } }).interview!.videoUrl}`}
+                  data-testid="interview-video"
+                >
+                  Your browser does not support video playback.
+                </video>
+              ) : (
+                <div className="bg-black rounded-lg aspect-video flex items-center justify-center border border-sidebar-border">
+                  <div className="text-center">
+                    <Video className="w-10 h-10 text-sidebar-foreground/20 mx-auto mb-2" />
+                    <p className="text-xs text-sidebar-foreground/30">
+                      {iv?.status === "completed" ? "No recording was captured." : "Interview not yet completed."}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
+
+            {/* Recruiter notes */}
+            <RecruiterNotes candidateId={id} recommendation={iv?.recommendation} />
           </div>
 
           {/* Activity timeline */}
